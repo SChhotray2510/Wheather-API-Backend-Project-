@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather API Hub</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1>Weather API Hub</h1>
+          <p>6 OpenWeatherMap endpoints proxied through Python &amp; Flask</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="unit-toggle" role="group" aria-label="Temperature units">
+          <button type="button" class="unit-btn active" data-unit="metric">°C</button>
+          <button type="button" class="unit-btn" data-unit="imperial">°F</button>
+        </div>
+        <div id="healthPill" class="health-pill checking">Checking API…</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" role="tablist" aria-label="API Endpoints">
+      <button class="tab active" role="tab" data-tab="current">1. Current Weather</button>
+      <button class="tab" role="tab" data-tab="forecast">2. 5-Day Forecast</button>
+      <button class="tab" role="tab" data-tab="onecall">3. One Call 3.0</button>
+      <button class="tab" role="tab" data-tab="air">4. Air Pollution</button>
+      <button class="tab" role="tab" data-tab="geo">5. Geocoding</button>
+      <button class="tab" role="tab" data-tab="maps">6. Weather Maps</button>
+    </nav>
+
+    <!-- Tab 1: Current Weather -->
+    <section id="panel-current" class="panel active">
+      <div class="card">
+        <div class="panel-head">
+          <h2>Current Weather</h2>
+          <code>GET /api/weather/current</code>
+        </div>
+        <form id="form-current" class="form-grid">
+          <label>
+            Lookup Mode
+            <select id="current-mode">
+              <option value="q">City Name (q)</option>
+              <option value="coords">Coordinates (lat, lon)</option>
+              <option value="zip">Zip Code (zip)</option>
+              <option value="id">City ID (id)</option>
+            </select>
+          </label>
+          <label data-for="current-q">
+            City Name
+            <input type="text" id="current-q" placeholder="London" value="London" />
+          </label>
+          <label data-for="current-zip" class="hidden">
+            Zip Code
+            <input type="text" id="current-zip" placeholder="94040,us" />
+          </label>
+          <label data-for="current-id" class="hidden">
+            City ID
+            <input type="number" id="current-id" placeholder="2643743" min="1" />
+          </label>
+          <label data-for="current-lat" class="hidden">
+            Latitude
+            <input type="number" step="any" id="current-lat" placeholder="51.5085" />
+          </label>
+          <label data-for="current-lon" class="hidden">
+            Longitude
+            <input type="number" step="any" id="current-lon" placeholder="-0.1257" />
+          </label>
+          <div class="form-action">
+            <button type="submit" class="btn-primary">Fetch Weather</button>
+          </div>
+        </form>
+      </div>
+      <div id="result-current" class="result-area"></div>
+    </section>
+
+    <!-- Tab 2: 5-Day / 3-Hour Forecast -->
+    <section id="panel-forecast" class="panel">
+      <div class="card">
+        <div class="panel-head">
+          <h2>5-Day / 3-Hour Forecast</h2>
+          <code>GET /api/weather/forecast</code>
+        </div>
+        <form id="form-forecast" class="form-grid">
+          <label>
+            City Name (optional if coords set)
+            <input type="text" id="forecast-q" placeholder="London" value="London" />
+          </label>
+          <label>
+            Latitude
+            <input type="number" step="any" id="forecast-lat" placeholder="Optional" />
+          </label>
+          <label>
+            Longitude
+            <input type="number" step="any" id="forecast-lon" placeholder="Optional" />
+          </label>
+          <label>
+            Intervals (1–40)
+            <input type="number" id="forecast-cnt" min="1" max="40" value="12" />
+          </label>
+          <div class="form-action">
+            <button type="submit" class="btn-primary">Fetch Forecast</button>
+          </div>
+        </form>
+      </div>
+      <div id="result-forecast" class="result-area"></div>
+    </section>
+
+    <!-- Tab 3: One Call API 3.0 -->
+    <section id="panel-onecall" class="panel">
+      <div class="card">
+        <div class="panel-head">
+          <h2>One Call API 3.0</h2>
+          <code>GET /api/weather/onecall</code>
+        </div>
+        <div class="notice">
+          Requires a separate <strong>One Call by Call</strong> subscription on your OpenWeatherMap account.
+          If unavailable, the API returns a clean <code>401/403</code> explanation below.
+        </div>
+        <form id="form-onecall" class="form-grid">
+          <label>
+            Latitude
+            <input type="number" step="any" id="onecall-lat" value="51.5085" required />
+          </label>
+          <label>
+            Longitude
+            <input type="number" step="any" id="onecall-lon" value="-0.1257" required />
+          </label>
+          <label>
+            Exclude Sections
+            <input type="text" id="onecall-exclude" placeholder="minutely,alerts" />
+          </label>
+          <div class="form-action">
+            <button type="submit" class="btn-primary">Fetch One Call</button>
+          </div>
+        </form>
+      </div>
+      <div id="result-onecall" class="result-area"></div>
+    </section>
+
+    <!-- Tab 4: Air Pollution -->
+    <section id="panel-air" class="panel">
+      <div class="card">
+        <div class="panel-head">
+          <h2>Air Pollution</h2>
+          <code>GET /api/air-pollution</code>
+        </div>
+        <form id="form-air" class="form-grid">
+          <label>
+            Mode
+            <select id="air-mode">
+              <option value="current">Current</option>
+              <option value="forecast">Forecast</option>
+              <option value="history">History</option>
+            </select>
+          </label>
+          <label>
+            Latitude
+            <input type="number" step="any" id="air-lat" value="51.5085" required />
+          </label>
+          <label>
+            Longitude
+            <input type="number" step="any" id="air-lon" value="-0.1257" required />
+          </label>
+          <label data-for="air-start" class="hidden">
+            Start (Unix timestamp)
+            <input type="number" id="air-start" placeholder="1700000000" />
+          </label>
+          <label data-for="air-end" class="hidden">
+            End (Unix timestamp)
+            <input type="number" id="air-end" placeholder="1700086400" />
+          </label>
+          <div class="form-action">
+            <button type="submit" class="btn-primary">Fetch Air Quality</button>
+          </div>
+        </form>
+      </div>
+      <div id="result-air" class="result-area"></div>
+    </section>
+
+    <!-- Tab 5: Geocoding -->
+    <section id="panel-geo" class="panel">
+      <div class="card">
+        <div class="panel-head">
+          <h2>Geocoding (Direct &amp; Reverse)</h2>
+          <code>GET /api/geo/direct | /api/geo/reverse</code>
+        </div>
+        <div class="split-forms">
+          <form id="form-geo-direct" class="sub-form">
+            <h3>Direct (City → Coordinates)</h3>
+            <div class="form-grid compact">
+              <label>
+                City Query
+                <input type="text" id="geo-q" value="Tokyo" required />
+              </label>
+              <label>
+                Limit (1–5)
+                <input type="number" id="geo-direct-limit" min="1" max="5" value="5" />
+              </label>
+              <div class="form-action">
+                <button type="submit" class="btn-primary">Search City</button>
+              </div>
+            </div>
+          </form>
+
+          <form id="form-geo-reverse" class="sub-form">
+            <h3>Reverse (Coordinates → Place)</h3>
+            <div class="form-grid compact">
+              <label>
+                Latitude
+                <input type="number" step="any" id="geo-lat" value="35.6828" required />
+              </label>
+              <label>
+                Longitude
+                <input type="number" step="any" id="geo-lon" value="139.7595" required />
+              </label>
+              <label>
+                Limit (1–5)
+                <input type="number" id="geo-reverse-limit" min="1" max="5" value="5" />
+              </label>
+              <div class="form-action">
+                <button type="submit" class="btn-primary">Lookup Coords</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div id="result-geo" class="result-area"></div>
+    </section>
+
+    <!-- Tab 6: Weather Maps -->
+    <section id="panel-maps" class="panel">
+      <div class="card">
+        <div class="panel-head">
+          <h2>Weather Map Tiles</h2>
+          <code>GET /api/maps/{layer}/{z}/{x}/{y}.png</code>
+        </div>
+        <form id="form-maps" class="form-grid">
+          <label>
+            Overlay Layer
+            <select id="map-layer">
+              <option value="temp_new">Temperature (temp_new)</option>
+              <option value="clouds_new">Clouds (clouds_new)</option>
+              <option value="precipitation_new">Precipitation (precipitation_new)</option>
+              <option value="pressure_new">Pressure (pressure_new)</option>
+              <option value="wind_new">Wind (wind_new)</option>
+            </select>
+          </label>
+          <label>
+            Zoom (z: 0–19)
+            <input type="number" id="map-z" min="0" max="19" value="1" required />
+          </label>
+          <label>
+            Tile X
+            <input type="number" id="map-x" min="0" value="0" required />
+          </label>
+          <label>
+            Tile Y
+            <input type="number" id="map-y" min="0" value="0" required />
+          </label>
+          <div class="form-action">
+            <button type="submit" class="btn-primary">Load Tiles</button>
+          </div>
+        </form>
+      </div>
+      <div id="result-maps" class="result-area"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Weather API Hub — All API keys stay server-side in <code>.env</code>. Never exposed to browser JS.
+  </footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

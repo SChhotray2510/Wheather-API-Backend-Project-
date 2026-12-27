@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather API Hub — System Design Document</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-alt: #f0f4f9;
+      --text: #132238;
+      --text-muted: #52647c;
+      --border: #d8e1ec;
+      --primary: #0b6bcb;
+      --primary-soft: #e6f1fc;
+      --accent: #0f766e;
+      --accent-soft: #e6f6f4;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --danger: #b91c1c;
+      --danger-soft: #fee2e2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1220;
+      --surface: #121c2e;
+      --surface-alt: #18253d;
+      --text: #e6edf7;
+      --text-muted: #98abc4;
+      --border: #25344f;
+      --primary: #5ea8ff;
+      --primary-soft: #132945;
+      --accent: #2dd4bf;
+      --accent-soft: #0f2f2e;
+      --warn: #fbbf24;
+      --warn-soft: #3a2b0d;
+      --danger: #f87171;
+      --danger-soft: #3b1719;
+      --code-bg: #070d18;
+      --code-text: #dbeafe;
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    aside.sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-title {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    nav.toc {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    nav.toc a {
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      padding: 7px 10px;
+      border-radius: 8px;
+      transition: background 0.15s, color 0.15s;
+    }
+    nav.toc a:hover,
+    nav.toc a.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    nav.toc .toc-group {
+      margin-top: 12px;
+      margin-bottom: 4px;
+      padding-left: 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .sidebar-actions {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    button.btn {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button.btn:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    /* Main Content */
+    main {
+      padding: 36px 48px 80px;
+      max-width: 1120px;
+      width: 100%;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 30px 34px;
+      box-shadow: var(--shadow);
+      margin-bottom: 28px;
+    }
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .badge-primary { background: var(--primary-soft); color: var(--primary); }
+    .badge-accent { background: var(--accent-soft); color: var(--accent); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger); }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 2rem;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 1rem;
+      max-width: 72ch;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .meta-item span {
+      display: block;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .meta-item strong {
+      font-size: 0.92rem;
+    }
+
+    section {
+      margin-bottom: 36px;
+      scroll-margin-top: 24px;
+    }
+    h2 {
+      font-size: 1.4rem;
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+      letter-spacing: -0.01em;
+    }
+    h3 {
+      font-size: 1.05rem;
+      margin: 18px 0 8px;
+    }
+    p { margin: 0 0 12px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+    }
+
+    .callout {
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      padding: 12px 16px;
+      border-radius: 0 10px 10px 0;
+      margin: 14px 0;
+      font-size: 0.92rem;
+    }
+    .callout.warn {
+      border-left-color: var(--warn);
+      background: var(--warn-soft);
+    }
+    .callout.danger {
+      border-left-color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    /* Architecture Diagram */
+    .diagram-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+    }
+    svg.arch {
+      width: 100%;
+      min-width: 720px;
+      height: auto;
+      display: block;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      margin-top: 8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      background: var(--surface-alt);
+    }
+    code, pre {
+      font-family: var(--mono);
+    }
+    code {
+      background: var(--surface-alt);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.85em;
+    }
+    pre {
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      margin: 10px 0 0;
+    }
+
+    /* Endpoint Cards */
+    .endpoint-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+    .endpoint-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 15px 20px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+    .method {
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 0.76rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .ep-path {
+      font-family: var(--mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+    .ep-title {
+      margin-left: auto;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .ep-toggle {
+      font-size: 0.82rem;
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .endpoint-body {
+      padding: 18px 20px;
+    }
+    .endpoint-card.collapsed .endpoint-body {
+      display: none;
+    }
+    .endpoint-card.collapsed .endpoint-header {
+      border-bottom: none;
+    }
+    .ep-routes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .route-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+    }
+    .route-box span {
+      display: block;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    /* Checklist */
+    .checklist {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .checklist li {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .checklist li:last-child { border-bottom: none; }
+    .checklist input[type="checkbox"] {
+      margin-top: 4px;
+      accent-color: var(--primary);
+      width: 16px;
+      height: 16px;
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      aside.sidebar {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      main { padding: 24px 18px 60px; }
+      .ep-title { margin-left: 0; width: 100%; }
+    }
+
+    @media print {
+      aside.sidebar, .toolbar { display: none; }
+      .layout { grid-template-columns: 1fr; }
+      .endpoint-card.collapsed .endpoint-body { display: block; }
+      body { background: #ffffff; }
+      .card, .endpoint-card, .hero, .diagram-wrap { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-title">Weather API Hub</div>
+        <div class="brand-sub">System Design Document v1.0</div>
+      </div>
+
+      <nav class="toc">
+        <div class="toc-group">Overview</div>
+        <a href="#overview">1. Goals &amp; Scope</a>
+        <a href="#architecture">2. Architecture</a>
+        <a href="#structure">3. Folder Structure</a>
+
+        <div class="toc-group">API Contract</div>
+        <a href="#endpoints">4. The 6 Endpoints</a>
+        <a href="#errors">5. Error Handling &amp; Envelope</a>
+
+        <div class="toc-group">Design Details</div>
+        <a href="#frontend">6. Frontend UI Design</a>
+        <a href="#security">7. Security &amp; Caching</a>
+        <a href="#testing">8. Testing &amp; Verification</a>
+        <a href="#decisions">9. Decisions to Confirm</a>
+      </nav>
+
+      <div class="sidebar-actions">
+        <button class="btn" id="themeToggle" type="button">Toggle Dark Mode</button>
+        <button class="btn" type="button" onclick="window.print()">Print / Save PDF</button>
+      </div>
+    </aside>
+
+    <main>
+      <header class="hero">
+        <div class="status-row">
+          <span class="badge badge-warn">Draft — Awaiting Confirmation</span>
+          <span class="badge badge-primary">6 API Endpoints</span>
+          <span class="badge badge-accent">Python Backend</span>
+          <span class="badge badge-primary">HTML / CSS / JS Frontend</span>
+        </div>
+        <h1>Weather API Hub — System Design Doc</h1>
+        <p>
+          Architecture, folder layout, endpoint specifications, security controls, and UI plan for a
+          clean Python API proxy wrapping six OpenWeatherMap endpoints, paired with a lightweight
+          vanilla HTML, CSS, and JavaScript frontend.
+        </p>
+
+        <div class="meta-grid">
+          <div class="meta-item">
+            <span>Project Folder</span>
+            <strong>weather-api-project/</strong>
+          </div>
+          <div class="meta-item">
+            <span>Backend Stack</span>
+            <strong>Python + Flask (proposed)</strong>
+          </div>
+          <div class="meta-item">
+            <span>Frontend Stack</span>
+            <strong>Vanilla HTML5 / CSS3 / ES6 JS</strong>
+          </div>
+          <div class="meta-item">
+            <span>Upstream Base</span>
+            <strong>api.openweathermap.org</strong>
+          </div>
+          <div class="meta-item">
+            <span>Tile Server</span>
+            <strong>tile.openweathermap.org</strong>
+          </div>
+          <div class="meta-item">
+            <span>Auth Storage</span>
+            <strong>.env (key masked: 8975…6419)</strong>
+          </div>
+        </div>
+      </header>
+
+      <!-- 1. Overview -->
+      <section id="overview">
+        <h2>1. Goals &amp; Scope</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Goals</h3>
+            <ul>
+              <li>Expose all <strong>6 OpenWeatherMap endpoints</strong> through a clean, uniform Python backend API.</li>
+              <li>Keep the API key strictly server-side (never exposed in browser JS, URLs, or git).</li>
+              <li>Validate every incoming parameter before calling OpenWeatherMap.</li>
+              <li>Provide a simple, responsive HTML/CSS/JS test &amp; dashboard interface covering all 6 endpoints.</li>
+              <li>Follow an industry-standard folder structure with separation of concerns (routes, services, utils, tests, frontend, docs).</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Non-Goals (v1)</h3>
+            <ul>
+              <li>No database or user authentication accounts.</li>
+              <li>No frontend build tooling (no Node/Webpack/React required).</li>
+              <li>No paid One Call 3.0 subscription bypass — if the key lacks One Call 3.0 access, return a clear, actionable JSON error.</li>
+              <li>No distributed cache (Redis) in v1 — an in-memory TTL cache keeps setup simple and zero-dependency.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Architecture -->
+      <section id="architecture">
+        <h2>2. High-Level Architecture</h2>
+        <p>
+          The browser talks only to our local Python backend (<code>/api/*</code>). The backend
+          validates inputs, checks an in-memory TTL cache, attaches the API key from the environment,
+          forwards the request to OpenWeatherMap, and returns normalized JSON or PNG image bytes.
+        </p>
+
+        <div class="diagram-wrap">
+          <svg class="arch" viewBox="0 0 920 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="System architecture diagram">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#0b6bcb" />
+              </marker>
+            </defs>
+
+            <!-- Client Box -->
+            <rect x="20" y="65" width="175" height="130" rx="12" fill="#e6f1fc" stroke="#0b6bcb" stroke-width="2" />
+            <text x="107" y="96" text-anchor="middle" font-size="14" font-weight="700" fill="#132238">Frontend UI</text>
+            <text x="107" y="118" text-anchor="middle" font-size="11" fill="#52647c">HTML / CSS / JS</text>
+            <text x="107" y="140" text-anchor="middle" font-size="11" fill="#132238">6 Endpoint Tabs</text>
+            <text x="107" y="158" text-anchor="middle" font-size="11" fill="#132238">Cards + Tile Grid</text>
+            <text x="107" y="176" text-anchor="middle" font-size="11" fill="#132238">Raw JSON Viewer</text>
+
+            <!-- Arrow 1 -->
+            <line x1="195" y1="130" x2="255" y2="130" stroke="#0b6bcb" stroke-width="2" marker-end="url(#arrow)" />
+            <text x="225" y="120" text-anchor="middle" font-size="10" fill="#52647c">/api/*</text>
+
+            <!-- Backend Outer Box -->
+            <rect x="260" y="20" width="380" height="220" rx="14" fill="#f0f4f9" stroke="#0f766e" stroke-width="2" />
+            <text x="450" y="45" text-anchor="middle" font-size="13" font-weight="700" fill="#0f766e">Python Backend (Flask App Factory)</text>
+
+            <!-- Routes Box -->
+            <rect x="280" y="62" width="160" height="90" rx="10" fill="#ffffff" stroke="#d8e1ec" stroke-width="1.5" />
+            <text x="360" y="84" text-anchor="middle" font-size="12" font-weight="700" fill="#132238">Route Blueprints</text>
+            <text x="360" y="103" text-anchor="middle" font-size="10.5" fill="#52647c">weather • air_pollution</text>
+            <text x="360" y="119" text-anchor="middle" font-size="10.5" fill="#52647c">geocoding • maps</text>
+            <text x="360" y="135" text-anchor="middle" font-size="10.5" fill="#52647c">health (+ static UI)</text>
+
+            <!-- Validators Box -->
+            <rect x="280" y="166" width="160" height="56" rx="10" fill="#ffffff" stroke="#d8e1ec" stroke-width="1.5" />
+            <text x="360" y="189" text-anchor="middle" font-size="12" font-weight="700" fill="#132238">Validators &amp; Errors</text>
+            <text x="360" y="207" text-anchor="middle" font-size="10.5" fill="#52647c">lat/lon, layer, bounds</text>
+
+            <!-- Arrow inner -->
+            <line x1="440" y1="107" x2="466" y2="107" stroke="#0b6bcb" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- Client Service Box -->
+            <rect x="470" y="62" width="150" height="90" rx="10" fill="#ffffff" stroke="#d8e1ec" stroke-width="1.5" />
+            <text x="545" y="84" text-anchor="middle" font-size="12" font-weight="700" fill="#132238">OpenWeather Client</text>
+            <text x="545" y="103" text-anchor="middle" font-size="10.5" fill="#52647c">requests.Session</text>
+            <text x="545" y="119" text-anchor="middle" font-size="10.5" fill="#52647c">Timeout + Retry</text>
+            <text x="545" y="135" text-anchor="middle" font-size="10.5" fill="#52647c">In-Memory TTL Cache</text>
+
+            <!-- Env Box -->
+            <rect x="470" y="166" width="150" height="56" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.5" />
+            <text x="545" y="189" text-anchor="middle" font-size="12" font-weight="700" fill="#b45309">.env Secrets</text>
+            <text x="545" y="207" text-anchor="middle" font-size="10" fill="#78350f">OPENWEATHER_API_KEY</text>
+
+            <!-- Arrow to Env -->
+            <line x1="545" y1="166" x2="545" y2="152" stroke="#b45309" stroke-width="1.8" />
+
+            <!-- Arrow to Upstream API -->
+            <line x1="640" y1="95" x2="695" y2="85" stroke="#0b6bcb" stroke-width="2" marker-end="url(#arrow)" />
+            <line x1="640" y1="145" x2="695" y2="175" stroke="#0b6bcb" stroke-width="2" marker-end="url(#arrow)" />
+
+            <!-- Upstream JSON -->
+            <rect x="700" y="38" width="200" height="86" rx="12" fill="#e6f6f4" stroke="#0f766e" stroke-width="2" />
+            <text x="800" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#132238">OpenWeatherMap API</text>
+            <text x="800" y="82" text-anchor="middle" font-size="10.5" fill="#52647c">api.openweathermap.org</text>
+            <text x="800" y="102" text-anchor="middle" font-size="10" fill="#0f766e">Endpoints 1–5 (JSON)</text>
+
+            <!-- Upstream Tiles -->
+            <rect x="700" y="142" width="200" height="80" rx="12" fill="#e6f6f4" stroke="#0f766e" stroke-width="2" />
+            <text x="800" y="168" text-anchor="middle" font-size="12.5" font-weight="700" fill="#132238">Weather Tile Server</text>
+            <text x="800" y="186" text-anchor="middle" font-size="10.5" fill="#52647c">tile.openweathermap.org</text>
+            <text x="800" y="206" text-anchor="middle" font-size="10" fill="#0f766e">Endpoint 6 (PNG Tiles)</text>
+          </svg>
+        </div>
+
+        <div class="callout">
+          <strong>Important upstream detail:</strong> Standard JSON endpoints (1–5) use
+          <code>https://api.openweathermap.org</code>, whereas Weather Map tiles (endpoint 6) are served
+          from <code>https://tile.openweathermap.org/map/{layer}/{z}/{x}/{y}.png</code>. Proxying tiles
+          through our backend keeps the API key hidden from the browser.
+        </div>
+      </section>
+
+      <!-- 3. Folder Structure -->
+      <section id="structure">
+        <h2>3. Industry-Standard Folder Structure</h2>
+        <div class="card">
+          <p>
+            Separating <code>backend/</code>, <code>frontend/</code>, <code>docs/</code>, and
+            configuration files keeps the codebase clean, testable, and ready for future containerization
+            or deployment.
+          </p>
+<pre>weather-api-project/
+├── backend/
+│   ├── app/
+│   │   ├── __init__.py                # Flask app factory (create_app), CORS, static UI serving
+│   │   ├── config.py                  # Env-driven config (API key, base URLs, TTLs, timeouts)
+│   │   ├── routes/
+│   │   │   ├── __init__.py            # Registers all blueprints under /api
+│   │   │   ├── health.py              # GET /api/health (readiness & config check)
+│   │   │   ├── weather.py             # Endpoints 1, 2, 3 (current, forecast, onecall)
+│   │   │   ├── air_pollution.py       # Endpoint 4 (current, forecast, history)
+│   │   │   ├── geocoding.py           # Endpoint 5 (direct & reverse)
+│   │   │   └── maps.py                # Endpoint 6 (weather map tile proxy .png)
+│   │   ├── services/
+│   │   │   ├── cache.py               # Lightweight thread-safe in-memory TTL cache
+│   │   │   └── openweather_client.py  # Upstream HTTP client (Session, timeout, retries, mapping)
+│   │   └── utils/
+│   │       ├── errors.py              # APIError hierarchy & unified JSON error handlers
+│   │       └── validators.py          # Strict query & path param validation helpers
+│   ├── tests/
+│   │   ├── __init__.py
+│   │   ├── conftest.py                # Pytest fixtures with mocked upstream responses
+│   │   ├── test_weather.py            # Current, Forecast, One Call 3.0 tests
+│   │   ├── test_air_pollution.py      # Current, forecast, history AQI tests
+│   │   ├── test_geocoding.py          # Direct & reverse geocoding tests
+│   │   └── test_maps.py               # Layer allowlist, tile bounds & PNG header tests
+│   ├── requirements.txt               # Flask, requests, python-dotenv, pytest
+│   └── run.py                         # Local development entry point
+├── frontend/
+│   ├── index.html                     # Clean dashboard UI with 6 endpoint tabs
+│   ├── css/
+│   │   └── styles.css                 # Responsive light styling & AQI badges
+│   └── js/
+│       ├── api.js                     # Fetch wrapper calling /api/*
+│       ├── ui.js                      # Renderers (weather cards, forecast list, AQI, tiles, JSON)
+│       └── app.js                     # Tab navigation, form handlers, quick city search
+├── docs/
+│   └── design-doc.html                # This design document
+├── .env.example                       # Template (no real secret committed)
+├── .env                               # Local secret (gitignored — created on implementation)
+├── .gitignore                         # Ignores .env, .venv/, __pycache__/, .pytest_cache/
+└── README.md                          # Setup instructions, env vars & curl examples</pre>
+        </div>
+      </section>
+
+      <!-- 4. Endpoints -->
+      <section id="endpoints">
+        <h2>4. API Specification — The 6 Endpoints</h2>
+        <div class="toolbar">
+          <button class="btn" type="button" id="expandAll">Expand All</button>
+          <button class="btn" type="button" id="collapseAll">Collapse All</button>
+        </div>
+
+        <!-- Endpoint 1 -->
+        <article class="endpoint-card">
+          <div class="endpoint-header">
+            <span class="method">GET</span>
+            <span class="ep-path">/api/weather/current</span>
+            <span class="ep-title">1. Current Weather</span>
+            <span class="ep-toggle">Hide</span>
+          </div>
+          <div class="endpoint-body">
+            <div class="ep-routes">
+              <div class="route-box"><span>Upstream URL</span><code>https://api.openweathermap.org/data/2.5/weather</code></div>
+              <div class="route-box"><span>Cache TTL</span><code>120 seconds (2 min)</code></div>
+            </div>
+            <p>Returns live weather data for a city name, city ID, zip code, or geographic coordinates.</p>
+            <table>
+              <thead><tr><th>Param</th><th>Required</th><th>Validation / Default</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>q</code></td><td>One of 4*</td><td>Non-empty string</td><td>City name, e.g. <code>London</code> or <code>London,GB</code></td></tr>
+                <tr><td><code>id</code></td><td>One of 4*</td><td>Positive integer</td><td>OpenWeather city ID</td></tr>
+                <tr><td><code>zip</code></td><td>One of 4*</td><td>String</td><td>Zip code &amp; optional country, e.g. <code>94040,us</code></td></tr>
+                <tr><td><code>lat</code>, <code>lon</code></td><td>One of 4*</td><td>Float in [-90,90] / [-180,180]</td><td>Geographic coordinates</td></tr>
+                <tr><td><code>units</code></td><td>No</td><td><code>metric</code> (default) | <code>imperial</code> | <code>standard</code></td><td>Measurement units</td></tr>
+                <tr><td><code>lang</code></td><td>No</td><td>2-char code (e.g. <code>en</code>)</td><td>Localized weather description</td></tr>
+              </tbody>
+            </table>
+<pre>// Response excerpt (200 OK)
+{
+  "name": "London",
+  "coord": { "lon": -0.1257, "lat": 51.5085 },
+  "weather": [{ "main": "Clouds", "description": "scattered clouds", "icon": "03d" }],
+  "main": { "temp": 14.2, "feels_like": 13.6, "humidity": 72, "pressure": 1016 },
+  "wind": { "speed": 4.1, "deg": 240 }
+}</pre>
+          </div>
+        </article>
+
+        <!-- Endpoint 2 -->
+        <article class="endpoint-card">
+          <div class="endpoint-header">
+            <span class="method">GET</span>
+            <span class="ep-path">/api/weather/forecast</span>
+            <span class="ep-title">2. 5-Day / 3-Hour Forecast</span>
+            <span class="ep-toggle">Hide</span>
+          </div>
+          <div class="endpoint-body">
+            <div class="ep-routes">
+              <div class="route-box"><span>Upstream URL</span><code>https://api.openweathermap.org/data/2.5/forecast</code></div>
+              <div class="route-box"><span>Cache TTL</span><code>600 seconds (10 min)</code></div>
+            </div>
+            <p>Returns weather forecast data in 3-hour increments for the next 5 days (up to 40 intervals).</p>
+            <table>
+              <thead><tr><th>Param</th><th>Required</th><th>Validation / Default</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>q</code> / <code>id</code> / <code>zip</code> / <code>lat</code>+<code>lon</code></td><td>One of 4*</td><td>Same as Current Weather</td><td>Target location</td></tr>
+                <tr><td><code>units</code></td><td>No</td><td><code>metric</code> (default) | <code>imperial</code> | <code>standard</code></td><td>Measurement units</td></tr>
+                <tr><td><code>cnt</code></td><td>No</td><td>Integer 1–40</td><td>Optional limit of 3-hour timestamps returned</td></tr>
+                <tr><td><code>lang</code></td><td>No</td><td>String</td><td>Localized weather descriptions</td></tr>
+              </tbody>
+            </table>
+<pre>// Response excerpt (200 OK)
+{
+  "cnt": 40,
+  "city": { "name": "London", "country": "GB" },
+  "list": [
+    { "dt_txt": "2026-12-23 12:00:00", "main": { "temp": 12.1, "humidity": 68 }, "weather": [{ "description": "light rain" }] }
+  ]
+}</pre>
+          </div>
+        </article>
+
+        <!-- Endpoint 3 -->
+        <article class="endpoint-card">
+          <div class="endpoint-header">
+            <span class="method">GET</span>
+            <span class="ep-path">/api/weather/onecall</span>
+            <span class="ep-title">3. One Call API 3.0</span>
+            <span class="ep-toggle">Hide</span>
+          </div>
+          <div class="endpoint-body">
+            <div class="ep-routes">
+              <div class="route-box"><span>Upstream URL</span><code>https://api.openweathermap.org/data/3.0/onecall</code></div>
+              <div class="route-box"><span>Cache TTL</span><code>300 seconds (5 min)</code></div>
+            </div>
+            <div class="callout warn">
+              <strong>Subscription requirement:</strong> One Call API 3.0 requires a separate
+              <em>One Call by Call</em> subscription enabled on your OpenWeatherMap account. If the key
+              is only authorized for 2.5 APIs, OpenWeatherMap returns HTTP <code>401</code>; our backend
+              maps that cleanly to a descriptive JSON error noting the subscription requirement.
+            </div>
+            <table>
+              <thead><tr><th>Param</th><th>Required</th><th>Validation / Default</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>lat</code>, <code>lon</code></td><td>Yes</td><td>Float in [-90,90] / [-180,180]</td><td>Coordinates (required by One Call 3.0)</td></tr>
+                <tr><td><code>exclude</code></td><td>No</td><td>Comma-separated allowlist</td><td>Subset of <code>current,minutely,hourly,daily,alerts</code></td></tr>
+                <tr><td><code>units</code></td><td>No</td><td><code>metric</code> (default) | <code>imperial</code> | <code>standard</code></td><td>Measurement units</td></tr>
+                <tr><td><code>lang</code></td><td>No</td><td>String</td><td>Localized descriptions</td></tr>
+              </tbody>
+            </table>
+<pre>// Response excerpt (200 OK, when subscribed)
+{
+  "timezone": "Europe/London",
+  "current": { "temp": 14.2, "uvi": 1.1 },
+  "minutely": [{ "dt": 1766480400, "precipitation": 0 }],
+  "hourly": ["...48 items..."],
+  "daily": ["...8 items..."],
+  "alerts": []
+}</pre>
+          </div>
+        </article>
+
+        <!-- Endpoint 4 -->
+        <article class="endpoint-card">
+          <div class="endpoint-header">
+            <span class="method">GET</span>
+            <span class="ep-path">/api/air-pollution</span>
+            <span class="ep-title">4. Air Pollution (Current / Forecast / History)</span>
+            <span class="ep-toggle">Hide</span>
+          </div>
+          <div class="endpoint-body">
+            <div class="ep-routes">
+              <div class="route-box"><span>Upstream URLs</span><code>/data/2.5/air_pollution</code> (+ <code>/forecast</code>, <code>/history</code>)</div>
+              <div class="route-box"><span>Cache TTL</span><code>300 s (current/forecast), 3600 s (history)</code></div>
+            </div>
+            <p>Returns Air Quality Index (AQI scale 1–5) and pollutant concentrations (CO, NO, NO₂, O₃, SO₂, PM2.5, PM10, NH₃).</p>
+            <table>
+              <thead><tr><th>Param</th><th>Required</th><th>Validation / Default</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>lat</code>, <code>lon</code></td><td>Yes</td><td>Float in [-90,90] / [-180,180]</td><td>Target coordinates</td></tr>
+                <tr><td><code>mode</code></td><td>No</td><td><code>current</code> (default) | <code>forecast</code> | <code>history</code></td><td>Selects upstream sub-endpoint</td></tr>
+                <tr><td><code>start</code>, <code>end</code></td><td>If <code>mode=history</code></td><td>Unix epoch integers (<code>start &lt; end</code>)</td><td>Historical time range</td></tr>
+              </tbody>
+            </table>
+<pre>// Response excerpt (200 OK)
+{
+  "coord": { "lon": -0.1257, "lat": 51.5085 },
+  "list": [
+    {
+      "main": { "aqi": 2 },
+      "components": { "pm2_5": 8.4, "pm10": 14.1, "o3": 52.3, "no2": 18.7, "co": 210.2 }
+    }
+  ]
+}</pre>
+          </div>
+        </article>
+
+        <!-- Endpoint 5 -->
+        <article class="endpoint-card">
+          <div class="endpoint-header">
+            <span class="method">GET</span>
+            <span class="ep-path">/api/geo/direct &nbsp;|&nbsp; /api/geo/reverse</span>
+            <span class="ep-title">5. Geocoding (Direct / Reverse)</span>
+            <span class="ep-toggle">Hide</span>
+          </div>
+          <div class="endpoint-body">
+            <div class="ep-routes">
+              <div class="route-box"><span>Direct Upstream</span><code>https://api.openweathermap.org/geo/1.0/direct</code></div>
+              <div class="route-box"><span>Reverse Upstream</span><code>https://api.openweathermap.org/geo/1.0/reverse</code></div>
+            </div>
+            <p>Converts city names into latitude/longitude coordinates (direct) or coordinates into matching place names (reverse). Cached for 24 hours since coordinates rarely change.</p>
+            <table>
+              <thead><tr><th>Route</th><th>Params</th><th>Validation / Default</th></tr></thead>
+              <tbody>
+                <tr><td><code>/api/geo/direct</code></td><td><code>q</code> (required), <code>limit</code> (1–5, default <code>5</code>)</td><td>Non-empty query string (e.g. <code>Tokyo</code> or <code>Austin,TX,US</code>)</td></tr>
+                <tr><td><code>/api/geo/reverse</code></td><td><code>lat</code>, <code>lon</code> (required), <code>limit</code> (1–5, default <code>5</code>)</td><td>Valid coordinates within lat/lon bounds</td></tr>
+              </tbody>
+            </table>
+<pre>// Response excerpt (200 OK)
+[
+  { "name": "Tokyo", "lat": 35.6828, "lon": 139.7595, "country": "JP" }
+]</pre>
+          </div>
+        </article>
+
+        <!-- Endpoint 6 -->
+        <article class="endpoint-card">
+          <div class="endpoint-header">
+            <span class="method">GET</span>
+            <span class="ep-path">/api/maps/{layer}/{z}/{x}/{y}.png</span>
+            <span class="ep-title">6. Weather Maps (Tiles)</span>
+            <span class="ep-toggle">Hide</span>
+          </div>
+          <div class="endpoint-body">
+            <div class="ep-routes">
+              <div class="route-box"><span>Upstream URL</span><code>https://tile.openweathermap.org/map/{layer}/{z}/{x}/{y}.png</code></div>
+              <div class="route-box"><span>Cache TTL</span><code>600 seconds + HTTP Cache-Control header</code></div>
+            </div>
+            <p>Proxies binary PNG map tile overlays so the frontend never needs the raw API key.</p>
+            <table>
+              <thead><tr><th>Path Param</th><th>Validation</th><th>Notes</th></tr></thead>
+              <tbody>
+                <tr><td><code>layer</code></td><td>Allowlist only</td><td><code>clouds_new</code>, <code>precipitation_new</code>, <code>pressure_new</code>, <code>wind_new</code>, <code>temp_new</code></td></tr>
+                <tr><td><code>z</code></td><td>Integer <code>0–19</code></td><td>Zoom level</td></tr>
+                <tr><td><code>x</code>, <code>y</code></td><td>Integer <code>0 &lt;= x, y &lt; 2^z</code></td><td>Tile coordinates (prevents out-of-range upstream calls)</td></tr>
+              </tbody>
+            </table>
+            <p style="margin-top:10px; font-size:0.88rem; color:var(--text-muted);">
+              <strong>Response:</strong> Binary stream with <code>Content-Type: image/png</code> and
+              <code>Cache-Control: public, max-age=600</code>.
+            </p>
+          </div>
+        </article>
+
+        <p style="font-size:0.85rem; color:var(--text-muted);">
+          * Bonus operational endpoint: <code>GET /api/health</code> returns <code>{ "status": "ok", "api_key_configured": true }</code> without revealing the key value.
+        </p>
+      </section>
+
+      <!-- 5. Errors -->
+      <section id="errors">
+        <h2>5. Error Handling &amp; Unified Envelope</h2>
+        <p>All non-2xx API responses share one predictable JSON structure so the frontend can display helpful messages without guessing formats:</p>
+<pre>{
+  "error": {
+    "code": "INVALID_PARAMETER",
+    "message": "Provide q, id, zip, or both lat and lon.",
+    "endpoint": "/api/weather/current",
+    "upstream_status": null
+  }
+}</pre>
+        <div class="card">
+          <table>
+            <thead><tr><th>HTTP Status</th><th>Error Code</th><th>When It Happens</th></tr></thead>
+            <tbody>
+              <tr><td><code>400</code></td><td><code>INVALID_PARAMETER</code></td><td>Missing required params, invalid lat/lon range, disallowed map layer, invalid tile coordinates</td></tr>
+              <tr><td><code>401</code> / <code>403</code></td><td><code>UPSTREAM_AUTH_ERROR</code></td><td>Invalid/inactive API key, or missing One Call 3.0 subscription</td></tr>
+              <tr><td><code>404</code></td><td><code>LOCATION_NOT_FOUND</code></td><td>City/zip/ID not found by OpenWeatherMap</td></tr>
+              <tr><td><code>429</code></td><td><code>RATE_LIMITED</code></td><td>OpenWeatherMap quota exceeded (suggest retrying later)</td></tr>
+              <tr><td><code>502</code> / <code>504</code></td><td><code>UPSTREAM_ERROR</code> / <code>UPSTREAM_TIMEOUT</code></td><td>Network failure or timeout talking to OpenWeatherMap (10s timeout)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. Frontend -->
+      <section id="frontend">
+        <h2>6. Frontend UI Design (Basic HTML / CSS / JS)</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Layout &amp; Navigation</h3>
+            <ul>
+              <li>Clean header with title, backend health pill (<code>/api/health</code>), and unit toggle (°C / °F).</li>
+              <li>Tab bar with <strong>6 dedicated views</strong> matching the 6 endpoints.</li>
+              <li>Quick-fill integration: clicking a result in <strong>Geocoding</strong> offers a one-click jump to populate Current Weather, Forecast, One Call, or Air Pollution with those coordinates.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Visual Outputs</h3>
+            <ul>
+              <li><strong>Current Weather:</strong> Summary card with temperature, condition icon, humidity, wind, pressure.</li>
+              <li><strong>Forecast:</strong> Scrollable 3-hour card list grouped by day.</li>
+              <li><strong>One Call 3.0:</strong> Current/hourly/daily panels + friendly banner if subscription isn't active.</li>
+              <li><strong>Air Pollution:</strong> Color-coded AQI badge (1=Good to 5=Very Poor) + pollutant grid.</li>
+              <li><strong>Weather Maps:</strong> Layer selector, zoom/tile controls, and rendered <code>&lt;img&gt;</code> overlay tiles proxied via <code>/api/maps/...</code>.</li>
+              <li><strong>Raw JSON Toggle:</strong> Every tab includes a collapsible formatted JSON inspector for debugging.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Security & Caching -->
+      <section id="security">
+        <h2>7. Security, Rate Limiting &amp; Caching</h2>
+        <div class="card">
+          <div class="callout danger">
+            <strong>API key hygiene:</strong> Your OpenWeatherMap key (masked here as
+            <code>8975…6419</code>) will be placed exclusively in a gitignored <code>.env</code> file
+            as <code>OPENWEATHER_API_KEY</code>. It will <strong>never</strong> be hardcoded in Python
+            source files, committed to git, or exposed in frontend JS or HTML.
+          </div>
+          <ul>
+            <li><strong>Server-side tile proxy:</strong> Browser requests <code>/api/maps/{layer}/{z}/{x}/{y}.png</code>; the backend injects <code>appid</code> before calling <code>tile.openweathermap.org</code>.</li>
+            <li><strong>Input validation &amp; allowlists:</strong> Strictly validate <code>layer</code>, <code>units</code>, <code>mode</code>, <code>exclude</code>, <code>lat</code>/<code>lon</code>, and tile coordinates to prevent SSRF or path traversal.</li>
+            <li><strong>TTL caching:</strong> Thread-safe in-memory cache with per-endpoint TTLs (2 min to 24 hr) reduces latency and protects the free-tier 60 req/min OpenWeatherMap limit.</li>
+            <li><strong>Timeouts &amp; connection reuse:</strong> Shared <code>requests.Session</code> with 10-second timeout and clean error mapping.</li>
+            <li><strong>Safe error handling:</strong> No stack traces or upstream URLs containing <code>appid</code> are ever returned to the client.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 8. Testing -->
+      <section id="testing">
+        <h2>8. Testing &amp; Verification Plan</h2>
+        <div class="card">
+          <ul>
+            <li><strong>Automated unit/route tests (<code>pytest</code>):</strong> Mock OpenWeatherMap responses with <code>unittest.mock</code> to test happy paths, cache hits, invalid parameters, One Call 401 handling, reverse/direct geocoding, and map layer/tile validation without burning API quota.</li>
+            <li><strong>Manual smoke checks:</strong> Run the backend locally, verify <code>GET /api/health</code>, and exercise each of the 6 tabs in the browser UI.</li>
+            <li><strong>Security check:</strong> Confirm no raw API key appears in source code, browser network requests, or error payloads.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 9. Decisions -->
+      <section id="decisions">
+        <h2>9. Open Decisions — Please Confirm Before I Build</h2>
+        <div class="card">
+          <p>Review the choices below and reply with your confirmation or any changes you want:</p>
+          <ul class="checklist">
+            <li>
+              <input type="checkbox" checked id="chk1" />
+              <label for="chk1"><strong>Python framework:</strong> Use <strong>Flask</strong> (recommended for simplicity) — or prefer <strong>FastAPI</strong> (adds built-in Swagger docs at <code>/docs</code>)?</label>
+            </li>
+            <li>
+              <input type="checkbox" checked id="chk2" />
+              <label for="chk2"><strong>Project folder path:</strong> Create under <code>C:\Users\SouravChhotray\weather-api-project\</code>?</label>
+            </li>
+            <li>
+              <input type="checkbox" checked id="chk3" />
+              <label for="chk3"><strong>Weather Maps UI:</strong> Simple built-in tile grid viewer (zero external deps) — or embed Leaflet.js via CDN for pan/zoom map overlays?</label>
+            </li>
+            <li>
+              <input type="checkbox" checked id="chk4" />
+              <label for="chk4"><strong>Caching &amp; .env:</strong> In-memory TTL cache + store your API key in gitignored <code>.env</code> (and provide <code>.env.example</code>)?</label>
+            </li>
+            <li>
+              <input type="checkbox" checked id="chk5" />
+              <label for="chk5"><strong>Serve frontend from backend:</strong> Flask serves <code>frontend/</code> at <code>http://localhost:5000/</code> so everything runs from one command with no CORS hassle.</label>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <footer>
+        Weather API Hub — Design Document (<code>docs/design-doc.html</code>). No backend or frontend code has been generated yet; awaiting your confirmation to proceed with implementation.
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      // Theme toggle
+      const themeBtn = document.getElementById("themeToggle");
+      themeBtn.addEventListener("click", function () {
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+        themeBtn.textContent = isDark ? "Toggle Dark Mode" : "Toggle Light Mode";
+      });
+
+      // Endpoint accordion toggle
+      const cards = document.querySelectorAll(".endpoint-card");
+      cards.forEach(function (card) {
+        const header = card.querySelector(".endpoint-header");
+        const toggle = card.querySelector(".ep-toggle");
+        header.addEventListener("click", function () {
+          const collapsed = card.classList.toggle("collapsed");
+          toggle.textContent = collapsed ? "Show" : "Hide";
+        });
+      });
+
+      document.getElementById("expandAll").addEventListener("click", function () {
+        cards.forEach(function (c) {
+          c.classList.remove("collapsed");
+          c.querySelector(".ep-toggle").textContent = "Hide";
+        });
+      });
+
+      document.getElementById("collapseAll").addEventListener("click", function () {
+        cards.forEach(function (c) {
+          c.classList.add("collapsed");
+          c.querySelector(".ep-toggle").textContent = "Show";
+        });
+      });
+
+      // Active sidebar highlight on scroll
+      const navLinks = document.querySelectorAll("nav.toc a");
+      const sections = document.querySelectorAll("main section");
+      const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            navLinks.forEach(function (link) {
+              link.classList.toggle("active", link.getAttribute("href") === "#" + entry.target.id);
+            });
+          }
+        });
+      }, { rootMargin: "-20% 0px -65% 0px" });
+      sections.forEach(function (sec) { observer.observe(sec); });
+    })();
+  </script>
+</body>
+</html>
